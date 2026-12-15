@@ -748,9 +748,11 @@
         const currentWave = state.shakes;
         const now = performance.now();
 
-        // Keep the hint visible until the puzzle is complete
+        // Keep the hint visible until the puzzle is complete, then remove it entirely
+        // (its pulse animation controls opacity, so an opacity class alone can't hide it)
         if (currentWave >= TOTAL_SHAKES) {
-          firstShakeHint.classList.add("opacity-0", "pointer-events-none");
+          firstShakeHint.classList.remove("animate-soft-pulse");
+          firstShakeHint.style.display = "none";
         }
 
         let launched = 0;
