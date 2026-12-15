@@ -60,7 +60,7 @@ window.addEventListener("signal:finale", (e) => {
   local.finale = true;
   local.lastInput = String(e.detail?.source || "unknown").slice(0, 16);
   if (pushUpdate) pushUpdate();
-  scheduleThumb(2500); // after the clip has faded in
+  scheduleThumb(3600); // after the clip has faded in
 });
 
 function detectBrowser() {
