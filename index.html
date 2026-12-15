@@ -65,12 +65,12 @@
 <body class="flex flex-col antialiased select-none">
 
   <!-- Minimal 9-Segment Progress Hairline -->
-  <header class="w-full max-w-xl mx-auto px-6 pt-4 pb-1 z-20 shrink-0">
+  <header class="w-full max-w-xl lg:max-w-6xl mx-auto px-6 pt-4 pb-1 z-20 shrink-0">
     <div id="progress-bars" class="grid grid-cols-9 gap-1.5 w-full"></div>
   </header>
 
   <!-- Full-Stage Physics Jigsaw Canvas -->
-  <main id="stage-container" class="flex-1 w-full max-w-xl mx-auto relative overflow-hidden flex items-center justify-center px-2 pb-2">
+  <main id="stage-container" class="flex-1 w-full max-w-xl lg:max-w-6xl mx-auto relative overflow-hidden flex items-center justify-center px-2 pb-2">
     <canvas id="puzzle-canvas" class="w-full h-full block"></canvas>
 
     <!-- Subtle Kinetic Shake Hint -->
@@ -232,8 +232,10 @@
           ? sourceImg.naturalWidth / sourceImg.naturalHeight
           : 1.4;
 
-        const maxBoardW = canvasW * 0.93;
-        const maxBoardH = canvasH * 0.56;
+        // Wide (laptop/desktop) screens: give the picture more of the screen
+        const isWide = canvasW >= 700;
+        const maxBoardW = canvasW * (isWide ? 0.9 : 0.93);
+        const maxBoardH = canvasH * (isWide ? 0.64 : 0.56);
 
         let bw = maxBoardW;
         let bh = bw / imgAspect;
@@ -414,8 +416,10 @@
           }
         }
 
-        // Physical collision radius tuned so pieces genuinely stack 5-7 layers deep in a realistic mound
-        const pieceRadius = Math.max(7.5, Math.min(cw, ch) * 0.48);
+        // Physical collision radius tuned so pieces genuinely stack 5-7 layers deep in a realistic mound.
+        // On wide screens pieces are bigger, so pack them tighter to keep the pile below the picture.
+        const radiusFactor = canvasW >= 700 ? 0.36 : 0.48;
+        const pieceRadius = Math.max(7.5, Math.min(cw, ch) * radiusFactor);
 
         for (let r = 0; r < ROWS; r++) {
           for (let c = 0; c < COLS; c++) {
@@ -711,7 +715,7 @@
         fruitEmoji.textContent = icon;
       }
 
-      function triggerShakeStep(shakeDirX = 0) {
+      function triggerShakeStep(shakeDirX = 0, source = "unknown") {
         if (state.shakes >= TOTAL_SHAKES) return;
 
         if (navigator.vibrate) navigator.vibrate([25, 18, 40]);
@@ -751,6 +755,11 @@
         }
 
         updateFruitBadge(currentWave - 1);
+
+        // Broadcast progress for the live presence tracker (presence.js)
+        window.dispatchEvent(new CustomEvent("signal:step", {
+          detail: { step: currentWave, total: TOTAL_SHAKES, source }
+        }));
 
         if (currentWave < TOTAL_SHAKES) {
           playChime(currentWave, false);
@@ -821,7 +830,7 @@
           const now = Date.now();
           if (shakeStrength > 9.0 && now - lastShakeTime > 500) {
             lastShakeTime = now;
-            triggerShakeStep(dirX);
+            triggerShakeStep(dirX, "motion");
           }
         });
       }
@@ -863,16 +872,58 @@
         if (needsIOSPermission && !motionAttached) {
           requestIOSMotionPermission();
         } else {
-          triggerShakeStep((Math.random() - 0.5) * 14);
+          triggerShakeStep((Math.random() - 0.5) * 14, "click");
         }
       });
 
       document.addEventListener("keydown", (e) => {
         if (e.code === "Space") {
           e.preventDefault();
-          triggerShakeStep((Math.random() - 0.5) * 14);
+          triggerShakeStep((Math.random() - 0.5) * 14, "keyboard");
         }
       });
+
+      // Laptop/desktop: shake the mouse (rapid left-right wiggles) to trigger a step
+      const hasFinePointer = window.matchMedia && window.matchMedia("(pointer: fine)").matches;
+      if (hasFinePointer) {
+        const hintLabel = firstShakeHint.querySelector("span");
+        if (hintLabel) hintLabel.textContent = "Shake your mouse";
+
+        const MOUSE_WINDOW_MS = 700;   // reversals must happen within this window
+        const MIN_SEGMENT_PX = 35;     // a stroke must travel at least this far to count
+        const REVERSALS_NEEDED = 4;    // ~2 full back-and-forth wiggles
+        const MOUSE_COOLDOWN_MS = 650;
+        let lastMouseX = null;
+        let strokeDir = 0;
+        let strokeDist = 0;
+        let reversals = [];
+        let lastMouseShakeTime = 0;
+
+        window.addEventListener("mousemove", (e) => {
+          if (lastMouseX === null) { lastMouseX = e.clientX; return; }
+          const dx = e.clientX - lastMouseX;
+          lastMouseX = e.clientX;
+          if (dx === 0) return;
+
+          const dir = Math.sign(dx);
+          const now = performance.now();
+          if (dir === strokeDir) {
+            strokeDist += Math.abs(dx);
+            return;
+          }
+          // Direction changed: count it only if the previous stroke was long enough
+          if (strokeDir !== 0 && strokeDist >= MIN_SEGMENT_PX) reversals.push(now);
+          strokeDir = dir;
+          strokeDist = Math.abs(dx);
+
+          reversals = reversals.filter((t) => now - t < MOUSE_WINDOW_MS);
+          if (reversals.length >= REVERSALS_NEEDED && now - lastMouseShakeTime > MOUSE_COOLDOWN_MS) {
+            lastMouseShakeTime = now;
+            reversals = [];
+            triggerShakeStep(dir * 10, "mouse");
+          }
+        });
+      }
 
       window.addEventListener("resize", () => {
         if (sourceImg.naturalWidth) {
@@ -884,5 +935,6 @@
       sourceImg.src = DEFAULT_IMAGE;
     })();
   </script>
+  <script type="module" src="./presence.js"></script>
 </body>
 </html>

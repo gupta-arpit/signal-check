@@ -1,0 +1,22 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "sessions": {
+      ".read": true,
+      "$sid": {
+        ".write": "$sid.length <= 32",
+        ".validate": "newData.hasChildren(['step', 'total', 'device', 'startedAt', 'updatedAt'])",
+        "step": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9" },
+        "total": { ".validate": "newData.val() === 9" },
+        "complete": { ".validate": "newData.isBoolean()" },
+        "device": { ".validate": "newData.isString() && newData.val().length <= 16" },
+        "browser": { ".validate": "newData.isString() && newData.val().length <= 32" },
+        "lastInput": { ".validate": "newData.isString() && newData.val().length <= 16" },
+        "startedAt": { ".validate": "newData.isNumber()" },
+        "updatedAt": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

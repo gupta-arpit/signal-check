@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>Signal // 09 — Live Admin</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #111827 0%, #05070c 72%);
+      color: #f8fafc;
+      min-height: 100dvh;
+    }
+    @keyframes flash { 0% { background: rgba(125, 211, 252, 0.18); } 100% { background: rgba(255, 255, 255, 0.03); } }
+    .flash { animation: flash 0.9s ease-out; }
+    @keyframes enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    .enter { animation: enter 0.35s ease-out; }
+  </style>
+</head>
+<body class="antialiased">
+  <div class="max-w-5xl mx-auto px-5 py-8">
+    <header class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-lg font-semibold tracking-tight">Signal // 09 <span class="text-slate-400 font-normal">· Live</span></h1>
+        <p class="text-xs text-slate-400 mt-1">Every visitor currently on the puzzle, updated in real time.</p>
+      </div>
+      <div id="conn" class="flex items-center gap-2 text-xs text-slate-400">
+        <span id="conn-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+        <span id="conn-label">Connecting…</span>
+      </div>
+    </header>
+
+    <div id="config-warning" class="hidden mb-6 rounded-xl border border-amber-300/30 bg-amber-300/10 px-4 py-3 text-sm text-amber-100">
+      Live tracking is not configured. Fill in <code>firebase-config.js</code> with your Firebase web app config.
+    </div>
+
+    <!-- Summary -->
+    <section class="grid grid-cols-3 gap-3 mb-4">
+      <div class="rounded-xl bg-white/[0.04] border border-white/[0.08] p-4">
+        <div class="text-xs text-slate-400">Online now</div>
+        <div id="stat-online" class="text-2xl font-semibold mt-1">0</div>
+      </div>
+      <div class="rounded-xl bg-white/[0.04] border border-white/[0.08] p-4">
+        <div class="text-xs text-slate-400">In progress</div>
+        <div id="stat-progress" class="text-2xl font-semibold mt-1">0</div>
+      </div>
+      <div class="rounded-xl bg-white/[0.04] border border-white/[0.08] p-4">
+        <div class="text-xs text-slate-400">Completed</div>
+        <div id="stat-complete" class="text-2xl font-semibold mt-1 text-amber-300">0</div>
+      </div>
+    </section>
+
+    <!-- Step distribution -->
+    <section class="rounded-xl bg-white/[0.04] border border-white/[0.08] p-4 mb-6">
+      <div class="text-xs text-slate-400 mb-3">Visitors per step</div>
+      <div id="dist" class="grid grid-cols-10 gap-2 items-end h-24"></div>
+    </section>
+
+    <!-- Sessions -->
+    <section>
+      <div class="grid grid-cols-12 gap-3 px-4 pb-2 text-[11px] uppercase tracking-wider text-slate-500">
+        <div class="col-span-2">Visitor</div>
+        <div class="col-span-4">Progress</div>
+        <div class="col-span-2">Device</div>
+        <div class="col-span-2">Last input</div>
+        <div class="col-span-2 text-right">Last step / online</div>
+      </div>
+      <div id="sessions" class="flex flex-col gap-2"></div>
+      <div id="empty" class="text-center text-sm text-slate-500 py-12">No one is online right now.</div>
+    </section>
+  </div>
+
+  <script type="module">
+    import { firebaseConfig, FIREBASE_SDK } from "../firebase-config.js";
+
+    const FRUITS = ["·", "🌱", "🫐", "🍋", "🥑", "🍌", "🌽", "🍆", "🍍", "🍉"];
+    const TOTAL = 9;
+    const $ = (id) => document.getElementById(id);
+    const rows = new Map(); // sid -> { el, data }
+    let serverOffset = 0;
+
+    function setConn(state) {
+      const map = {
+        live: ["bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]", "Live"],
+        off: ["bg-rose-400", "Disconnected"],
+        idle: ["bg-slate-500", "Not configured"]
+      };
+      $("conn-dot").className = `w-2 h-2 rounded-full ${map[state][0]}`;
+      $("conn-label").textContent = map[state][1];
+    }
+
+    function ago(ts) {
+      if (!ts) return "—";
+      const s = Math.max(0, Math.round((Date.now() + serverOffset - ts) / 1000));
+      if (s < 60) return `${s}s`;
+      const m = Math.floor(s / 60);
+      return m < 60 ? `${m}m ${s % 60}s` : `${Math.floor(m / 60)}h ${m % 60}m`;
+    }
+
+    function rowHTML(sid, d) {
+      const segs = Array.from({ length: TOTAL }, (_, i) => {
+        const on = i < d.step;
+        const cls = on ? (d.complete ? "bg-amber-300" : "bg-sky-300/90") : "bg-white/[0.1]";
+        return `<div class="h-[5px] rounded-full ${cls}"></div>`;
+      }).join("");
+      return `
+        <div class="col-span-2 font-mono text-xs text-slate-300 truncate">${sid.slice(0, 6)}</div>
+        <div class="col-span-4 flex items-center gap-3">
+          <div class="grid grid-cols-9 gap-1 flex-1">${segs}</div>
+          <div class="w-14 text-right text-sm tabular-nums ${d.complete ? "text-amber-300" : ""}">${FRUITS[d.step] || ""} ${d.step}/${TOTAL}</div>
+        </div>
+        <div class="col-span-2 text-xs text-slate-300">${d.device === "mobile" ? "📱" : "💻"} ${d.browser || ""}</div>
+        <div class="col-span-2 text-xs text-slate-400">${d.lastInput || "none"}</div>
+        <div class="col-span-2 text-right text-xs text-slate-400 tabular-nums">
+          <span data-ago="updatedAt">${ago(d.updatedAt)}</span> / <span data-ago="startedAt">${ago(d.startedAt)}</span>
+        </div>`;
+    }
+
+    function render(all) {
+      const seen = new Set();
+      const sorted = Object.entries(all).sort((a, b) => (b[1].startedAt || 0) - (a[1].startedAt || 0));
+      const container = $("sessions");
+
+      sorted.forEach(([sid, d], idx) => {
+        seen.add(sid);
+        let row = rows.get(sid);
+        if (!row) {
+          const el = document.createElement("div");
+          el.className = "grid grid-cols-12 gap-3 items-center px-4 py-3 rounded-xl bg-white/[0.03] border border-white/[0.06] enter";
+          row = { el, data: null };
+          rows.set(sid, row);
+        }
+        if (!row.data || row.data.step !== d.step || row.data.lastInput !== d.lastInput || row.data.updatedAt !== d.updatedAt) {
+          const stepChanged = row.data && row.data.step !== d.step;
+          row.el.innerHTML = rowHTML(sid, d);
+          row.el._d = d;
+          if (stepChanged) {
+            row.el.classList.remove("flash");
+            void row.el.offsetWidth;
+            row.el.classList.add("flash");
+          }
+        }
+        row.data = d;
+        if (container.children[idx] !== row.el) container.insertBefore(row.el, container.children[idx] || null);
+      });
+
+      for (const [sid, row] of rows) {
+        if (!seen.has(sid)) { row.el.remove(); rows.delete(sid); }
+      }
+
+      const list = Object.values(all);
+      const complete = list.filter((d) => d.complete).length;
+      $("stat-online").textContent = list.length;
+      $("stat-complete").textContent = complete;
+      $("stat-progress").textContent = list.length - complete;
+      $("empty").classList.toggle("hidden", list.length > 0);
+
+      const counts = Array(TOTAL + 1).fill(0);
+      list.forEach((d) => counts[Math.max(0, Math.min(TOTAL, d.step || 0))]++);
+      const max = Math.max(1, ...counts);
+      $("dist").innerHTML = counts.map((c, i) => `
+        <div class="flex flex-col items-center justify-end h-full gap-1">
+          <div class="text-[10px] text-slate-400 tabular-nums">${c || ""}</div>
+          <div class="w-full rounded-md ${i === TOTAL ? "bg-amber-300/80" : "bg-sky-300/70"} transition-all duration-300" style="height:${(c / max) * 56}px; min-height:${c ? 3 : 1}px; opacity:${c ? 1 : 0.25}"></div>
+          <div class="text-[11px] text-slate-500">${i}</div>
+        </div>`).join("");
+    }
+
+    // Tick relative timestamps every second without re-rendering rows
+    setInterval(() => {
+      for (const { el } of rows.values()) {
+        el.querySelectorAll("[data-ago]").forEach((s) => { s.textContent = ago(el._d?.[s.dataset.ago]); });
+      }
+    }, 1000);
+
+    async function init() {
+      if (!firebaseConfig || !firebaseConfig.databaseURL) {
+        $("config-warning").classList.remove("hidden");
+        setConn("idle");
+        return;
+      }
+      const [{ initializeApp }, { getDatabase, ref, onValue }] = await Promise.all([
+        import(`${FIREBASE_SDK}/firebase-app.js`),
+        import(`${FIREBASE_SDK}/firebase-database.js`)
+      ]);
+      const db = getDatabase(initializeApp(firebaseConfig));
+      onValue(ref(db, ".info/connected"), (s) => setConn(s.val() ? "live" : "off"));
+      onValue(ref(db, ".info/serverTimeOffset"), (s) => { serverOffset = s.val() || 0; });
+      onValue(ref(db, "sessions"), (snap) => render(snap.val() || {}));
+    }
+
+    init().catch((err) => { console.error(err); setConn("off"); });
+  </script>
+</body>
+</html>
