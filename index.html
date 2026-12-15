@@ -81,7 +81,7 @@
         <path d="M3.5 8.5c-.9 2.2-.9 4.8 0 7" stroke-opacity="0.55"></path>
         <path d="M20.5 8.5c.9 2.2.9 4.8 0 7" stroke-opacity="0.55"></path>
       </svg>
-      <span class="text-xs font-medium tracking-wide text-slate-200/90">Shake your phone</span>
+      <span class="text-xs font-medium tracking-wide text-slate-200/90">Shake or tap</span>
     </div>
   </main>
 
@@ -113,7 +113,7 @@
       let dpr = Math.min(window.devicePixelRatio || 1, 2);
       let animFrameId = null;
       let lastFrameTime = 0;
-      let lastShakeTime = 0;
+      let shakeArmed = true;
       let audioCtx = null;
       let motionAttached = false;
 
@@ -719,11 +719,15 @@
         if (state.shakes >= TOTAL_SHAKES) return;
 
         if (navigator.vibrate) navigator.vibrate([25, 18, 40]);
-        firstShakeHint.classList.add("opacity-0", "pointer-events-none");
 
         state.shakes += 1;
         const currentWave = state.shakes;
         const now = performance.now();
+
+        // Keep the hint visible until the puzzle is complete
+        if (currentWave >= TOTAL_SHAKES) {
+          firstShakeHint.classList.add("opacity-0", "pointer-events-none");
+        }
 
         let launched = 0;
         pieces.forEach((p) => {
@@ -827,10 +831,12 @@
             prevAcc = { x: ax, y: ay, z: az };
           }
 
-          const now = Date.now();
-          if (shakeStrength > 9.0 && now - lastShakeTime > 500) {
-            lastShakeTime = now;
+          // No time-based cooldown: one shake gesture = one step. Re-arms as soon as the motion settles.
+          if (shakeArmed && shakeStrength > 9.0) {
+            shakeArmed = false;
             triggerShakeStep(dirX, "motion");
+          } else if (!shakeArmed && shakeStrength < 3.5) {
+            shakeArmed = true;
           }
         });
       }
@@ -857,24 +863,22 @@
         animFrameId = requestAnimationFrame(renderLoop);
 
         if (needsIOSPermission) {
+          // iOS only grants motion permission from a click/touchend gesture
           const enableOnce = () => {
             requestIOSMotionPermission();
-            window.removeEventListener("pointerdown", enableOnce);
+            window.removeEventListener("click", enableOnce);
           };
-          window.addEventListener("pointerdown", enableOnce, { passive: true });
+          window.addEventListener("click", enableOnce);
         } else if ("ondevicemotion" in window) {
           attachMotionListener();
         }
       }
 
-      // Desktop testing via Spacebar or clicking hint
-      firstShakeHint.addEventListener("click", () => {
-        if (needsIOSPermission && !motionAttached) {
-          requestIOSMotionPermission();
-        } else {
-          triggerShakeStep((Math.random() - 0.5) * 14, "click");
-        }
-      });
+      // Tap / click anywhere on the screen (including the hint) advances one step instantly
+      window.addEventListener("pointerdown", (e) => {
+        if (e.button !== undefined && e.button > 0) return; // ignore right/middle clicks
+        triggerShakeStep((Math.random() - 0.5) * 14, e.pointerType === "touch" ? "tap" : "click");
+      }, { passive: true });
 
       document.addEventListener("keydown", (e) => {
         if (e.code === "Space") {
@@ -887,17 +891,15 @@
       const hasFinePointer = window.matchMedia && window.matchMedia("(pointer: fine)").matches;
       if (hasFinePointer) {
         const hintLabel = firstShakeHint.querySelector("span");
-        if (hintLabel) hintLabel.textContent = "Shake your mouse";
+        if (hintLabel) hintLabel.textContent = "Shake your mouse or click";
 
         const MOUSE_WINDOW_MS = 700;   // reversals must happen within this window
         const MIN_SEGMENT_PX = 35;     // a stroke must travel at least this far to count
         const REVERSALS_NEEDED = 4;    // ~2 full back-and-forth wiggles
-        const MOUSE_COOLDOWN_MS = 650;
         let lastMouseX = null;
         let strokeDir = 0;
         let strokeDist = 0;
         let reversals = [];
-        let lastMouseShakeTime = 0;
 
         window.addEventListener("mousemove", (e) => {
           if (lastMouseX === null) { lastMouseX = e.clientX; return; }
@@ -917,8 +919,7 @@
           strokeDist = Math.abs(dx);
 
           reversals = reversals.filter((t) => now - t < MOUSE_WINDOW_MS);
-          if (reversals.length >= REVERSALS_NEEDED && now - lastMouseShakeTime > MOUSE_COOLDOWN_MS) {
-            lastMouseShakeTime = now;
+          if (reversals.length >= REVERSALS_NEEDED) {
             reversals = [];
             triggerShakeStep(dir * 10, "mouse");
           }
