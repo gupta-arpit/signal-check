@@ -17,6 +17,13 @@
         "updatedAt": { ".validate": "newData.val() === now" },
         "$other": { ".validate": false }
       }
+    },
+    "thumbs": {
+      ".read": true,
+      "$sid": {
+        ".write": "$sid.length <= 32",
+        ".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length <= 60000"
+      }
     }
   }
 }

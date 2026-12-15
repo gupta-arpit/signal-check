@@ -62,8 +62,9 @@
     <!-- Sessions -->
     <section>
       <div class="grid grid-cols-12 gap-3 px-4 pb-2 text-[11px] uppercase tracking-wider text-slate-500">
-        <div class="col-span-2">Visitor</div>
-        <div class="col-span-4">Progress</div>
+        <div class="col-span-1">Visitor</div>
+        <div class="col-span-2">What they see</div>
+        <div class="col-span-3">Progress</div>
         <div class="col-span-2">Device</div>
         <div class="col-span-2">Last input</div>
         <div class="col-span-2 text-right">Last step / online</div>
@@ -80,6 +81,20 @@
     const TOTAL = 9;
     const $ = (id) => document.getElementById(id);
     const rows = new Map(); // sid -> { el, data }
+    const thumbs = {};      // sid -> jpeg data URL
+
+    function applyThumb(sid) {
+      const row = rows.get(sid);
+      if (!row) return;
+      const img = row.el.querySelector("[data-thumb]");
+      const empty = row.el.querySelector("[data-thumb-empty]");
+      if (!img) return;
+      if (thumbs[sid]) {
+        if (img.src !== thumbs[sid]) img.src = thumbs[sid];
+        img.classList.remove("hidden");
+        empty?.classList.add("hidden");
+      }
+    }
     let serverOffset = 0;
 
     function setConn(state) {
@@ -106,9 +121,17 @@
         const cls = on ? (d.complete ? "bg-amber-300" : "bg-sky-300/90") : "bg-white/[0.1]";
         return `<div class="h-[5px] rounded-full ${cls}"></div>`;
       }).join("");
+      const thumb = thumbs[sid];
       return `
-        <div class="col-span-2 font-mono text-xs text-slate-300 truncate">${sid.slice(0, 6)}</div>
-        <div class="col-span-4 flex items-center gap-3">
+        <div class="col-span-1 font-mono text-xs text-slate-300 truncate">${sid.slice(0, 6)}</div>
+        <div class="col-span-2">
+          <div class="relative h-20 rounded-lg bg-black/60 border border-white/[0.08] overflow-visible">
+            <img data-thumb alt="" src="${thumb || ""}"
+              class="${thumb ? "" : "hidden"} h-full w-full object-contain rounded-lg origin-left transition-transform duration-200 hover:scale-[3] hover:z-20 relative hover:shadow-2xl" />
+            <div data-thumb-empty class="${thumb ? "hidden" : ""} absolute inset-0 flex items-center justify-center text-[10px] text-slate-500">waiting…</div>
+          </div>
+        </div>
+        <div class="col-span-3 flex items-center gap-3">
           <div class="grid grid-cols-9 gap-1 flex-1">${segs}</div>
           <div class="w-14 text-right text-sm tabular-nums ${d.complete ? "text-amber-300" : ""}">${FRUITS[d.step] || ""} ${d.step}/${TOTAL}</div>
         </div>
@@ -190,6 +213,12 @@
       onValue(ref(db, ".info/connected"), (s) => setConn(s.val() ? "live" : "off"));
       onValue(ref(db, ".info/serverTimeOffset"), (s) => { serverOffset = s.val() || 0; });
       onValue(ref(db, "sessions"), (snap) => render(snap.val() || {}));
+      onValue(ref(db, "thumbs"), (snap) => {
+        const all = snap.val() || {};
+        for (const k of Object.keys(thumbs)) if (!(k in all)) delete thumbs[k];
+        Object.assign(thumbs, all);
+        for (const sid of rows.keys()) applyThumb(sid);
+      });
     }
 
     init().catch((err) => { console.error(err); setConn("off"); });

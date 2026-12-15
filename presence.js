@@ -14,6 +14,29 @@ const local = {
   browser: detectBrowser()
 };
 let pushUpdate = null;
+let pushThumb = null;
+let thumbTimer = null;
+
+// Small JPEG snapshot of the puzzle canvas so /admin can see exactly what this visitor sees
+function captureThumb() {
+  const src = document.getElementById("puzzle-canvas");
+  if (!src || !src.width) return null;
+  const w = 240;
+  const h = Math.round((src.height / src.width) * w);
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const cx = c.getContext("2d");
+  cx.fillStyle = "#05070c";
+  cx.fillRect(0, 0, w, h);
+  cx.drawImage(src, 0, 0, w, h);
+  return c.toDataURL("image/jpeg", 0.6);
+}
+
+function scheduleThumb(delayMs) {
+  clearTimeout(thumbTimer);
+  thumbTimer = setTimeout(() => { if (pushThumb) pushThumb(); }, delayMs);
+}
 
 window.addEventListener("signal:step", (e) => {
   const { step, source } = e.detail;
@@ -21,6 +44,8 @@ window.addEventListener("signal:step", (e) => {
   local.complete = step >= TOTAL;
   local.lastInput = String(source || "unknown").slice(0, 16);
   if (pushUpdate) pushUpdate();
+  // Wait for the flying pieces to land (and the final image to dissolve in on the last step)
+  scheduleThumb(local.complete ? 1800 : 1000);
 });
 
 function detectBrowser() {
@@ -45,9 +70,15 @@ async function init() {
   const database = getDatabase(app);
   const sid = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)).replace(/-/g, "").slice(0, 20);
   const myRef = ref(database, `sessions/${sid}`);
+  const thumbRef = ref(database, `thumbs/${sid}`);
   const startedAt = Date.now();
 
   const fullState = () => ({ ...local, startedAt, updatedAt: serverTimestamp() });
+
+  pushThumb = () => {
+    const data = captureThumb();
+    if (data) set(thumbRef, data).catch(() => {});
+  };
 
   pushUpdate = () => {
     update(myRef, {
@@ -62,7 +93,9 @@ async function init() {
   onValue(ref(database, ".info/connected"), (snap) => {
     if (snap.val() !== true) return;
     onDisconnect(myRef).remove()
+      .then(() => onDisconnect(thumbRef).remove())
       .then(() => set(myRef, fullState()))
+      .then(() => scheduleThumb(300))
       .catch(() => {});
   });
 }
