@@ -4,6 +4,7 @@
     ".write": false,
     "sessions": {
       ".read": true,
+      ".write": "!newData.exists()",
       "$sid": {
         ".write": "$sid.length <= 32",
         ".validate": "newData.hasChildren(['step', 'total', 'device', 'startedAt', 'updatedAt'])",
@@ -20,6 +21,7 @@
     },
     "thumbs": {
       ".read": true,
+      ".write": "!newData.exists()",
       "$sid": {
         ".write": "$sid.length <= 32",
         ".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length <= 60000"

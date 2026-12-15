@@ -27,9 +27,15 @@
         <h1 class="text-lg font-semibold tracking-tight">Signal // 09 <span class="text-slate-400 font-normal">· Live</span></h1>
         <p class="text-xs text-slate-400 mt-1">Every visitor currently on the puzzle, updated in real time.</p>
       </div>
-      <div id="conn" class="flex items-center gap-2 text-xs text-slate-400">
-        <span id="conn-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
-        <span id="conn-label">Connecting…</span>
+      <div class="flex items-center gap-4">
+        <button id="clear-btn" disabled
+          class="text-xs px-3 py-1.5 rounded-lg border border-rose-300/30 text-rose-200 bg-rose-400/10 hover:bg-rose-400/20 disabled:opacity-40 disabled:cursor-not-allowed transition">
+          Clear database
+        </button>
+        <div id="conn" class="flex items-center gap-2 text-xs text-slate-400">
+          <span id="conn-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+          <span id="conn-label">Connecting…</span>
+        </div>
       </div>
     </header>
 
@@ -205,11 +211,27 @@
         setConn("idle");
         return;
       }
-      const [{ initializeApp }, { getDatabase, ref, onValue }] = await Promise.all([
+      const [{ initializeApp }, { getDatabase, ref, onValue, remove }] = await Promise.all([
         import(`${FIREBASE_SDK}/firebase-app.js`),
         import(`${FIREBASE_SDK}/firebase-database.js`)
       ]);
       const db = getDatabase(initializeApp(firebaseConfig));
+
+      const clearBtn = $("clear-btn");
+      clearBtn.disabled = false;
+      clearBtn.addEventListener("click", async () => {
+        if (!confirm("Clear all visitor sessions and snapshots? Anyone still playing will reappear on their next step.")) return;
+        clearBtn.disabled = true;
+        clearBtn.textContent = "Clearing…";
+        try {
+          await Promise.all([remove(ref(db, "sessions")), remove(ref(db, "thumbs"))]);
+          clearBtn.textContent = "Cleared ✓";
+        } catch (err) {
+          console.error(err);
+          clearBtn.textContent = "Clear failed";
+        }
+        setTimeout(() => { clearBtn.textContent = "Clear database"; clearBtn.disabled = false; }, 1500);
+      });
       onValue(ref(db, ".info/connected"), (s) => setConn(s.val() ? "live" : "off"));
       onValue(ref(db, ".info/serverTimeOffset"), (s) => { serverOffset = s.val() || 0; });
       onValue(ref(db, "sessions"), (snap) => render(snap.val() || {}));

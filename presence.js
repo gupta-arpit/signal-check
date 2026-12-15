@@ -71,7 +71,7 @@ async function init() {
     import(`${FIREBASE_SDK}/firebase-app.js`),
     import(`${FIREBASE_SDK}/firebase-database.js`)
   ]);
-  const { getDatabase, ref, set, update, onValue, onDisconnect, serverTimestamp } = db;
+  const { getDatabase, ref, set, onValue, onDisconnect, serverTimestamp } = db;
 
   const app = initializeApp(firebaseConfig);
   const database = getDatabase(app);
@@ -87,13 +87,9 @@ async function init() {
     if (data) set(thumbRef, data).catch(() => {});
   };
 
+  // Write the full record each step so a visitor reappears even if the admin cleared the database
   pushUpdate = () => {
-    update(myRef, {
-      step: local.step,
-      complete: local.complete,
-      lastInput: local.lastInput,
-      updatedAt: serverTimestamp()
-    }).catch(() => {});
+    set(myRef, fullState()).catch(() => {});
   };
 
   // (Re)register on every (re)connect so the admin view stays accurate
