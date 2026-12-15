@@ -30,6 +30,13 @@ function captureThumb() {
   cx.fillStyle = "#05070c";
   cx.fillRect(0, 0, w, h);
   cx.drawImage(src, 0, 0, w, h);
+  // Include the final baby clip if it's showing
+  const fv = document.getElementById("final-video");
+  if (fv && fv.readyState >= 2 && !fv.classList.contains("opacity-0")) {
+    const cr = src.getBoundingClientRect(), vr = fv.getBoundingClientRect();
+    const k = w / cr.width;
+    try { cx.drawImage(fv, (vr.left - cr.left) * k, (vr.top - cr.top) * k, vr.width * k, vr.height * k); } catch (e) {}
+  }
   return c.toDataURL("image/jpeg", 0.6);
 }
 
@@ -44,8 +51,8 @@ window.addEventListener("signal:step", (e) => {
   local.complete = step >= TOTAL;
   local.lastInput = String(source || "unknown").slice(0, 16);
   if (pushUpdate) pushUpdate();
-  // Wait for the flying pieces to land (and the final image to dissolve in on the last step)
-  scheduleThumb(local.complete ? 1800 : 1000);
+  // Wait for the flying pieces to land (and, on the last step, for the baby clip to fade in)
+  scheduleThumb(local.complete ? 3800 : 1000);
 });
 
 function detectBrowser() {

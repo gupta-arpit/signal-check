@@ -73,6 +73,11 @@
   <main id="stage-container" class="flex-1 w-full max-w-xl lg:max-w-6xl mx-auto relative overflow-hidden flex items-center justify-center px-2 pb-2">
     <canvas id="puzzle-canvas" class="w-full h-full block"></canvas>
 
+    <!-- Final reveal: looping, muted clip (plays like a GIF) aligned over the finished picture -->
+    <video id="final-video" src="./assets/baby-kick.mp4" muted loop playsinline preload="auto" disablepictureinpicture
+      class="absolute z-[5] opacity-0 transition-opacity duration-[1600ms] ease-in-out pointer-events-none object-fill"
+      style="-webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 62%, transparent 100%); mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 62%, transparent 100%);"></video>
+
     <!-- Subtle Kinetic Shake Hint -->
     <div id="first-shake-hint" class="cursor-pointer absolute top-[32%] left-1/2 z-10 px-4 py-2.5 rounded-full bg-white/[0.06] backdrop-blur-xl border border-white/[0.12] flex items-center gap-2.5 shadow-[0_8px_32px_rgba(0,0,0,0.45)] whitespace-nowrap animate-soft-pulse transition-opacity duration-500">
       <svg class="w-4 h-4 text-sky-300/90 animate-phone-rock shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -259,6 +264,16 @@
 
         const comingSoon = document.getElementById("coming-soon");
         if (comingSoon) comingSoon.style.top = `${canvas.offsetTop + board.y + board.h + 26}px`;
+
+        // Video region measured against the 441x314 final image so the baby lines up with the still
+        const fv = document.getElementById("final-video");
+        if (fv) {
+          const sx = board.w / 441, sy = board.h / 314;
+          fv.style.left = `${canvas.offsetLeft + board.x + 119 * sx}px`;
+          fv.style.top = `${canvas.offsetTop + board.y + 45 * sy}px`;
+          fv.style.width = `${259 * sx}px`;
+          fv.style.height = `${224 * sy}px`;
+        }
       }
 
       // Zero-dependency 2D rigid-body stacking physics solver (spatial-grid accelerated, 4 substeps)
@@ -792,6 +807,16 @@
             const cs = document.getElementById("coming-soon");
             if (cs) cs.classList.remove("opacity-0", "translate-y-2");
           }, 1400);
+
+          // Once the still picture has fully formed, cross-fade the baby clip in on top of it
+          setTimeout(() => {
+            const fv = document.getElementById("final-video");
+            if (!fv) return;
+            fv.currentTime = 0;
+            const p = fv.play();
+            if (p && p.catch) p.catch(() => {});
+            fv.classList.remove("opacity-0");
+          }, 1900);
 
           setTimeout(() => {
             if (typeof confetti === "function") {
