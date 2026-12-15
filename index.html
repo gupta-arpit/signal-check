@@ -172,66 +172,6 @@
         window.addEventListener(ev, unlockAudio, { passive: true })
       );
 
-      // Synthesised newborn cry (~2.6s): three "waah" bursts — sawtooth voice through vowel formants
-      function playBabyCry() {
-        try {
-          const ac = getAudio();
-          const t0 = ac.currentTime + 0.05;
-          const master = ac.createGain();
-          master.gain.value = 0.55;
-          const lp = ac.createBiquadFilter();
-          lp.type = "lowpass";
-          lp.frequency.value = 5200;
-          master.connect(lp);
-          lp.connect(ac.destination);
-
-          const bursts = [
-            { t: 0.0, d: 0.78, f0: 410, peak: 560 },
-            { t: 0.92, d: 0.82, f0: 440, peak: 610 },
-            { t: 1.86, d: 0.74, f0: 420, peak: 540 }
-          ];
-          bursts.forEach(({ t, d, f0, peak }) => {
-            const start = t0 + t, end = start + d;
-            const osc = ac.createOscillator();
-            osc.type = "sawtooth";
-            osc.frequency.setValueAtTime(f0 * 0.82, start);
-            osc.frequency.linearRampToValueAtTime(peak, start + d * 0.28);
-            osc.frequency.linearRampToValueAtTime(peak * 0.94, start + d * 0.6);
-            osc.frequency.linearRampToValueAtTime(f0 * 0.72, end);
-
-            // Wobbly vibrato makes it sound like a voice rather than a synth
-            const lfo = ac.createOscillator();
-            const lfoGain = ac.createGain();
-            lfo.frequency.value = 7.5;
-            lfoGain.gain.value = 14;
-            lfo.connect(lfoGain);
-            lfoGain.connect(osc.frequency);
-
-            // "aa" vowel formants
-            const env = ac.createGain();
-            env.gain.setValueAtTime(0.0001, start);
-            env.gain.exponentialRampToValueAtTime(0.5, start + 0.07);
-            env.gain.setValueAtTime(0.5, end - 0.22);
-            env.gain.exponentialRampToValueAtTime(0.0001, end);
-            [[1150, 7, 1.0], [2300, 9, 0.55], [3600, 11, 0.3]].forEach(([freq, q, g]) => {
-              const bp = ac.createBiquadFilter();
-              bp.type = "bandpass";
-              bp.frequency.value = freq;
-              bp.Q.value = q;
-              const fg = ac.createGain();
-              fg.gain.value = g * 2.2;
-              osc.connect(bp);
-              bp.connect(fg);
-              fg.connect(env);
-            });
-            env.connect(master);
-
-            osc.start(start); lfo.start(start);
-            osc.stop(end + 0.05); lfo.stop(end + 0.05);
-          });
-        } catch (e) {}
-      }
-
       function playChime(step, isFinale) {
         try {
           getAudio();
@@ -849,7 +789,6 @@
       function playFinale(source) {
         state.finalePlayed = true;
         if (navigator.vibrate) navigator.vibrate([30, 20, 30, 20, 60]);
-        playBabyCry();
         firstShakeHint.classList.remove("animate-soft-pulse");
         firstShakeHint.style.display = "none";
 
