@@ -140,6 +140,7 @@
         <div class="col-span-3 flex items-center gap-3">
           <div class="grid grid-cols-9 gap-1 flex-1">${segs}</div>
           <div class="w-14 text-right text-sm tabular-nums ${d.complete ? "text-amber-300" : ""}">${FRUITS[d.step] || ""} ${d.step}/${TOTAL}</div>
+          ${d.finale ? `<span title="Watching the video" class="text-[10px] px-1.5 py-0.5 rounded bg-amber-300/15 text-amber-200 border border-amber-300/30">▶ video</span>` : ""}
         </div>
         <div class="col-span-2 text-xs text-slate-300">${d.device === "mobile" ? "📱" : "💻"} ${d.browser || ""}</div>
         <div class="col-span-2 text-xs text-slate-400">${d.lastInput || "none"}</div>

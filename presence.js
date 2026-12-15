@@ -9,6 +9,7 @@ const local = {
   step: 0,
   total: TOTAL,
   complete: false,
+  finale: false,
   lastInput: "none",
   device: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "mobile" : "desktop",
   browser: detectBrowser()
@@ -53,6 +54,13 @@ window.addEventListener("signal:step", (e) => {
   if (pushUpdate) pushUpdate();
   // Wait for the flying pieces to land (and, on the last step, for the baby clip to fade in)
   scheduleThumb(local.complete ? 3800 : 1000);
+});
+
+window.addEventListener("signal:finale", (e) => {
+  local.finale = true;
+  local.lastInput = String(e.detail?.source || "unknown").slice(0, 16);
+  if (pushUpdate) pushUpdate();
+  scheduleThumb(2500); // after the clip has faded in
 });
 
 function detectBrowser() {

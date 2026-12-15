@@ -11,6 +11,7 @@
         "step": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9" },
         "total": { ".validate": "newData.val() === 9" },
         "complete": { ".validate": "newData.isBoolean()" },
+        "finale": { ".validate": "newData.isBoolean()" },
         "device": { ".validate": "newData.isString() && newData.val().length <= 16" },
         "browser": { ".validate": "newData.isString() && newData.val().length <= 32" },
         "lastInput": { ".validate": "newData.isString() && newData.val().length <= 16" },

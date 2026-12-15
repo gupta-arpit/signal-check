@@ -112,8 +112,11 @@
       let state = {
         shakes: 0,
         completedAlpha: 0,
-        isComplete: false
+        isComplete: false,
+        finaleReady: false,
+        finalePlayed: false
       };
+      const hasFinePointerForHint = !!(window.matchMedia && window.matchMedia("(pointer: fine)").matches);
 
       let sourceImg = new Image();
       let pieces = [];
@@ -739,8 +742,43 @@
         fruitEmoji.textContent = icon;
       }
 
+      // Pause after the picture completes so it can sink in, then invite one more shake
+      const FINALE_PAUSE_MS = 3500;
+      function armFinale() {
+        setTimeout(() => {
+          state.finaleReady = true;
+          const label = firstShakeHint.querySelector("span");
+          if (label) label.textContent = hasFinePointerForHint ? "Shake or click once more" : "Shake once more";
+          firstShakeHint.style.display = "";
+          firstShakeHint.classList.add("animate-soft-pulse");
+        }, FINALE_PAUSE_MS);
+      }
+
+      function playFinale(source) {
+        state.finalePlayed = true;
+        if (navigator.vibrate) navigator.vibrate([30, 20, 30, 20, 60]);
+        firstShakeHint.classList.remove("animate-soft-pulse");
+        firstShakeHint.style.display = "none";
+
+        const fv = document.getElementById("final-video");
+        if (fv) {
+          fv.currentTime = 0;
+          const p = fv.play();
+          if (p && p.catch) p.catch(() => {});
+          fv.classList.remove("opacity-0");
+        }
+        const cs = document.getElementById("coming-soon");
+        if (cs) cs.classList.remove("opacity-0", "translate-y-2");
+
+        window.dispatchEvent(new CustomEvent("signal:finale", { detail: { source } }));
+      }
+
       function triggerShakeStep(shakeDirX = 0, source = "unknown") {
-        if (state.shakes >= TOTAL_SHAKES) return;
+        if (state.shakes >= TOTAL_SHAKES) {
+          // One extra shake after the picture is complete plays the clip + due date
+          if (state.finaleReady && !state.finalePlayed) playFinale(source);
+          return;
+        }
 
         if (navigator.vibrate) navigator.vibrate([25, 18, 40]);
 
@@ -797,6 +835,7 @@
           state.isComplete = true;
           document.body.classList.add("complete-glow");
           playChime(9, true);
+          armFinale();
 
           for (let i = 0; i < TOTAL_SHAKES; i++) {
             const b = document.getElementById(`bar-${i}`);
@@ -804,21 +843,6 @@
               b.className = "h-[3px] rounded-full bg-amber-300/90 shadow-[0_0_8px_rgba(252,211,77,0.45)] transition-all duration-700";
             }
           }
-
-          setTimeout(() => {
-            const cs = document.getElementById("coming-soon");
-            if (cs) cs.classList.remove("opacity-0", "translate-y-2");
-          }, 1400);
-
-          // Once the still picture has fully formed, cross-fade the baby clip in on top of it
-          setTimeout(() => {
-            const fv = document.getElementById("final-video");
-            if (!fv) return;
-            fv.currentTime = 0;
-            const p = fv.play();
-            if (p && p.catch) p.catch(() => {});
-            fv.classList.remove("opacity-0");
-          }, 1900);
 
           setTimeout(() => {
             if (typeof confetti === "function") {
